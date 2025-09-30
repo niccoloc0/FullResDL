@@ -1,20 +1,39 @@
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === "downloadImage" && request.url) {
-        chrome.downloads.download({
-            url: request.url,
-            saveAs: false // Set to true if you want a save dialog
-        }, (downloadId) => {
-            if (chrome.runtime.lastError) {
-                console.error("Download failed:", chrome.runtime.lastError.message);
-                sendResponse({ success: false, error: chrome.runtime.lastError.message });
-            } else if (downloadId) {
-                console.log("Download started with ID:", downloadId);
-                sendResponse({ success: true, downloadId: downloadId });
-            } else {
-                console.warn("Download did not start, no error reported.");
-                sendResponse({ success: false, error: "Download did not start." });
+    if (request.action === "downloadAllImages" && Array.isArray(request.urls)) {
+        
+        request.urls.forEach(url => {
+            if (!url) return; 
+
+            // --- UPDATED SAFETY CHECK: JPEGs ONLY ---
+            try {
+                const path = new URL(url).pathname;
+
+                // The list of valid extensions now ONLY includes JPEG formats.
+                const validImageExtensions = ['.jpg', '.jpeg'];
+                const isJpeg = validImageExtensions.some(ext => path.toLowerCase().endsWith(ext));
+
+                // If the URL is not a JPEG, we refuse to download it.
+                if (!isJpeg) {
+                    console.warn('SAFETY CHECK BLOCKED non-jpeg download:', url);
+                    return;
+                }
+            } catch (e) {
+                console.error('SAFETY CHECK BLOCKED invalid URL:', url, e);
+                return;
             }
+            // --- END OF UPDATED SAFETY CHECK ---
+
+            chrome.downloads.download({
+                url: url,
+                saveAs: false
+            }, (downloadId) => {
+                if (chrome.runtime.lastError) {
+                    console.error(`Download failed for ${url}: ${chrome.runtime.lastError.message}`);
+                }
+            });
         });
-        return true; // Indicates an asynchronous response
+        
+        sendResponse({ success: true });
+        return true;
     }
 });
